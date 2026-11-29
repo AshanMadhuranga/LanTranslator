@@ -13,23 +13,26 @@ async function withServer(provider: Translate, run: (url: string) => Promise<voi
   finally { await new Promise<void>((resolve, reject) => server.close(e => e ? reject(e) : resolve())); }
 }
 const post = (url: string, body: unknown) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-test('Azure preserves the live API contract in both directions', async () => {
+test('Azure preserves the live API contract in all six directions', async () => {
+  const samples = { en: 'Hello', si: 'ආයුබෝවන්', ta: 'வணக்கம்' };
+  const pairs = Object.keys(samples).flatMap(source => Object.keys(samples).filter(target => source !== target).map(target => ({ source, target })));
   const fake: typeof fetch = async (url, request) => {
     const params = new URL(String(url)).searchParams;
     const from = params.get('from');
     const to = params.get('to');
     assert.equal(params.get('api-version'), '3.0');
-    assert.equal(to, from === 'en' ? 'si' : 'en');
+    assert.notEqual(from, to);
     assert.equal(new Headers(request?.headers).get('Ocp-Apim-Subscription-Region'), 'eastus');
     assert.equal(new Headers(request?.headers).get('Ocp-Apim-Subscription-Key'), 'test-key');
-    assert.deepEqual(JSON.parse(request?.body as string), [{ text: from === 'en' ? 'Hello' : 'ආයුබෝවන්' }]);
-    return Response.json([{ translations: [{ to, text: to === 'si' ? 'ආයුබෝවන්' : 'Hello' }] }]);
+    assert.deepEqual(JSON.parse(request?.body as string), [{ text: samples[from as keyof typeof samples] }]);
+    return Response.json([{ translations: [{ to, text: samples[to as keyof typeof samples] }] }]);
   };
   await withServer(azureTranslate('test-key', 'eastus', fake), async url => {
-    for (const input of [{ source: 'en', target: 'si', text: 'Hello' }, { source: 'si', target: 'en', text: 'ආයුබෝවන්' }]) {
+    for (const pair of pairs) {
+      const input = { ...pair, text: samples[pair.source as keyof typeof samples] };
       const response = await post(url, input);
       assert.equal(response.status, 200);
-      assert.deepEqual(await response.json(), { mode: 'live', text: input.target === 'si' ? 'ආයුබෝවන්' : 'Hello' });
+      assert.deepEqual(await response.json(), { mode: 'live', text: samples[input.target as keyof typeof samples] });
     }
   });
 });
@@ -44,7 +47,7 @@ test('both directions return live results and preserve text', async () => {
 });
 test('rejects blank, long, wrong type and unsupported direction before provider', async () => {
   await withServer(async () => { assert.fail('Provider must not run'); }, async url => {
-    for (const input of [null, {}, { text: ' ' }, { text: 4 }, { text: 'a'.repeat(2001), source: 'en', target: 'si' }, { text: 'Hi', source: 'en', target: 'en' }, { text: 'Hi', source: 'ta', target: 'si' }]) {
+    for (const input of [null, {}, { text: ' ' }, { text: 4 }, { text: 'a'.repeat(2001), source: 'en', target: 'si' }, { text: 'Hi', source: 'en', target: 'en' }, { text: 'Hi', source: 'ta', target: 'ta' }, { text: 'Hi', source: 'ta', target: 'fr' }]) {
       assert.equal((await post(url, input)).status, 400);
     }
     assert.equal((await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{' })).status, 400);

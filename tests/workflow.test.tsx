@@ -12,7 +12,7 @@ const press = (label: string) => fireEvent.press(screen.getByRole('button', { na
 const settle = async () => { await act(async () => { await new Promise(resolve => setTimeout(resolve, 750)); }); };
 test.each(['en', 'si'] as const)('complete %s incoming flow, reverse reply, copy only translation', async source => {
   await render(<App />);
-  if (source === 'si') await press('English → Sinhala · Switch');
+  if (source === 'si') await press('From Sinhala');
   await press('Load sample pair');
   await press('Translate message'); await settle();
   const target = source === 'en' ? 'si' : 'en';
@@ -45,10 +45,34 @@ test('edits away and back invalidate in-flight results and copy', async () => {
 });
 test('direction changes discard both pending responses', async () => {
   await render(<App />); await press('Load sample pair'); await press('Translate message'); await press('Translate Reply');
-  await press('English → Sinhala · Switch'); await settle();
+  await press('From Sinhala'); await settle();
   expect(screen.queryByText(samples[0].si)).toBeNull();
   expect(screen.queryByText(samples[1].en)).toBeNull();
   expect(screen.getByRole('button', { name: 'Copy Reply' })).toBeDisabled();
+});
+test('Tamil Live replies reverse the pair and changing To discards a pending result', async () => {
+  const previous = process.env.EXPO_PUBLIC_API_URL;
+  process.env.EXPO_PUBLIC_API_URL = 'http://localhost:3001';
+  let resolve!: (response: Response) => void;
+  const fetchMock = jest.spyOn(global, 'fetch').mockImplementation(() => new Promise(done => { resolve = done; }));
+  try {
+    await render(<App />);
+    expect(screen.getByRole('button', { name: 'To Tamil' })).toBeDisabled();
+    await press('Live mode');
+    await press('To Tamil');
+    expect(screen.getByText('Tamil → English')).toBeTruthy();
+    await fireEvent.changeText(screen.getByLabelText('Your reply draft'), 'வணக்கம்');
+    await press('Translate Reply');
+    expect(JSON.parse(fetchMock.mock.calls[0][1]?.body as string)).toEqual({ text: 'வணக்கம்', source: 'ta', target: 'en' });
+    await press('To Sinhala');
+    await act(async () => { resolve({ ok: true, json: async () => ({ text: 'Old reply', mode: 'live' }) } as Response); });
+    expect(screen.queryByText('Old reply')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Copy Reply' })).toBeDisabled();
+  } finally {
+    fetchMock.mockRestore();
+    if (previous === undefined) delete process.env.EXPO_PUBLIC_API_URL;
+    else process.env.EXPO_PUBLIC_API_URL = previous;
+  }
 });
 test('Paste reads clipboard explicitly and invalidates the previous result', async () => {
   jest.mocked(Clipboard.getStringAsync).mockResolvedValue('Pasted message');

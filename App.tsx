@@ -3,14 +3,14 @@ import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollVie
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import * as Clipboard from 'expo-clipboard';
-import { backend, demo, Language, names, MAX_TEXT, reverse, samples } from './src/translation';
+import { backend, demo, Language, languages, names, MAX_TEXT, samples } from './src/translation';
 import { useTranslation } from './src/useTranslation';
 
-function Action({ label, onPress, disabled = false, secondary = false }: { label: string; onPress: () => void; disabled?: boolean; secondary?: boolean }) {
-  return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled }} disabled={disabled} onPress={onPress} style={({ pressed }) => [styles.button, secondary && styles.secondary, (disabled || pressed) && styles.dim]}><Text style={[styles.buttonText, secondary && styles.secondaryText]}>{label}</Text></Pressable>;
+function Action({ label, accessibilityLabel = label, selected, onPress, disabled = false, secondary = false }: { label: string; accessibilityLabel?: string; selected?: boolean; onPress: () => void; disabled?: boolean; secondary?: boolean }) {
+  return <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel} accessibilityState={{ disabled, selected }} disabled={disabled} onPress={onPress} style={({ pressed }) => [styles.button, secondary && styles.secondary, (disabled || pressed) && styles.dim]}><Text style={[styles.buttonText, secondary && styles.secondaryText]}>{label}</Text></Pressable>;
 }
 function Workflow() {
-  const [source, setSource] = useState<Language>('en');
+  const [{ source, target }, setPair] = useState<{ source: Language; target: Language }>({ source: 'en', target: 'si' });
   const [mode, setMode] = useState<'demo' | 'live'>('demo');
   const [message, setMessage] = useState('');
   const [draft, setDraft] = useState('');
@@ -18,12 +18,26 @@ function Workflow() {
   const incoming = useTranslation();
   const reply = useTranslation();
   const editVersion = useRef(0);
-  const target = reverse(source);
   const provider = mode === 'demo' ? demo : backend(process.env.EXPO_PUBLIC_API_URL);
   useEffect(() => { if (notice) { const timer = setTimeout(() => setNotice(''), 3500); return () => clearTimeout(timer); } }, [notice]);
   const editMessage = (text: string) => { editVersion.current++; setMessage(text); incoming.invalidate(); setNotice(''); };
   const editDraft = (text: string) => { editVersion.current++; setDraft(text); reply.invalidate(); setNotice(''); };
   const resetResults = () => { editVersion.current++; incoming.invalidate(); reply.invalidate(); setNotice(''); };
+  function selectLanguage(side: 'source' | 'target', language: Language) {
+    const other = side === 'source' ? 'target' : 'source';
+    const pair = { source, target };
+    if (pair[side] === language) return;
+    if (pair[other] === language) pair[other] = pair[side];
+    pair[side] = language;
+    setPair(pair);
+    resetResults();
+  }
+  function selectMode(next: 'demo' | 'live') {
+    if (next === mode) return;
+    if (next === 'demo' && (source === 'ta' || target === 'ta')) setPair({ source: 'en', target: 'si' });
+    setMode(next);
+    resetResults();
+  }
   async function paste() {
     const version = editVersion.current;
     try {
@@ -42,15 +56,26 @@ function Workflow() {
   return <SafeAreaView style={styles.safe}><StatusBar style="dark" /><KeyboardAvoidingView style={styles.safe} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
     <Text style={styles.eyebrow}>A LITTLE CLOSER, IN ANY LANGUAGE</Text>
     <Text style={styles.title}>LanTransate</Text><Text style={styles.subtitle}>Read their words. Find yours.</Text>
-    <View style={styles.row}><Action secondary={mode !== 'demo'} label="Demo mode" onPress={() => { setMode('demo'); resetResults(); }} /><Action secondary={mode !== 'live'} label="Live mode" onPress={() => { setMode('live'); resetResults(); }} /></View>
-    <Text style={styles.hint}>{mode === 'demo' ? 'Offline samples only · No messages are sent to a server.' : 'Live · Your backend sends text to its configured translation provider.'}</Text>
+    <View style={styles.row}><Action secondary={mode !== 'demo'} label="Demo mode" onPress={() => selectMode('demo')} /><Action secondary={mode !== 'live'} label="Live mode" onPress={() => selectMode('live')} /></View>
+    <Text style={styles.hint}>{mode === 'demo' ? 'Demo · English ↔ Sinhala samples only. Select Live mode for Tamil.' : 'Live · Your backend sends text to its configured translation provider.'}</Text>
     <View style={styles.card}>
       <Text style={styles.step}>01 / READ A MESSAGE</Text><Text style={styles.heading}>What did they say?</Text>
-      <Action secondary label={`${names[source]} → ${names[target]} · Switch`} onPress={() => { setSource(target); resetResults(); }} />
+      {(['source', 'target'] as const).map(side => {
+        const label = side === 'source' ? 'From' : 'To';
+        return <React.Fragment key={side}>
+          <Text style={styles.label}>{label}</Text>
+          <View style={styles.row}>{languages.map(language => (
+            <Action key={language} label={names[language]} accessibilityLabel={`${label} ${names[language]}`}
+              selected={(side === 'source' ? source : target) === language}
+              secondary={(side === 'source' ? source : target) !== language}
+              disabled={mode === 'demo' && language === 'ta'} onPress={() => selectLanguage(side, language)} />
+          ))}</View>
+        </React.Fragment>;
+      })}
       <Text style={styles.label}>Incoming message · {names[source]}</Text>
       <TextInput accessibilityLabel="Incoming message" multiline textAlignVertical="top" style={styles.input} value={message} onChangeText={editMessage} placeholder="Paste or type their message…" placeholderTextColor="#65736F" />
       <Text style={styles.hint}>{message.length} / {MAX_TEXT} characters</Text>
-      <View style={styles.row}><Action secondary label="Paste" onPress={paste} />{mode === 'demo' && <Action secondary label="Load sample pair" onPress={() => { editMessage(samples[0][source]); editDraft(samples[1][target]); }} />}</View>
+      <View style={styles.row}><Action secondary label="Paste" onPress={paste} />{mode === 'demo' && source !== 'ta' && target !== 'ta' && <Action secondary label="Load sample pair" onPress={() => { editMessage(samples[0][source]); editDraft(samples[1][target]); }} />}</View>
       <Action label={incoming.loading ? 'Translating…' : incoming.error ? 'Retry translation' : 'Translate message'} disabled={incoming.loading} onPress={() => { void incoming.run(provider, { text: message, source, target }); }} />
       {incoming.loading && <ActivityIndicator accessibilityLabel="Translating incoming message" color="#146751" />}
       {!!incoming.error && <Text accessibilityRole="alert" style={styles.error}>{incoming.error}</Text>}

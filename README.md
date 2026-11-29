@@ -1,4 +1,4 @@
-# LanTransate — Milestone 1
+# LanTransate — Milestone 2
 
 Android paste → translate → draft → translate → copy companion, built with Expo, React Native and TypeScript. This is a local development milestone, not a deployed production service.
 
@@ -26,6 +26,8 @@ Remove-Item Env:CI -ErrorAction SilentlyContinue
 ```
 
 CI mode disables automatic reloads. Restart the server to pick up edits. Metro excludes only this project's backend and generated output, and uses two workers to limit local resource usage.
+
+In Live mode, use **From** and **To** to choose any two of English, Sinhala and Tamil. Choosing the language already on the opposite side swaps the pair. Replies translate in the reverse direction.
 
 ## Two-minute demo check
 
@@ -120,17 +122,17 @@ Dependency installation reported 22 moderate audit findings after adding test/li
 - `App.tsx`: one keyboard-aware, scrollable read/reply screen.
 - `src/translation.ts`: provider interface, demo fixtures, validated live client (12 second timeout).
 - `src/useTranslation.ts`: request generations discard obsolete successes and errors, including edits away and back to the same text.
-- `backend/src`: bounded JSON endpoint, 2,000 UTF-16 code-unit text limit, en ↔ si validation, Google adapter (8 second timeout), safe errors and no-store responses.
+- `backend/src`: bounded JSON endpoint, 2,000 UTF-16 code-unit text limit, validation for distinct English, Sinhala and Tamil language pairs, Google adapter (8 second timeout), safe errors and no-store responses.
 - Active text and drafts are held only in React memory. No accounts, storage, analytics or conversation logging. OS clipboard content is outside this session storage policy. In live mode, the backend forwards text to the configured provider.
 - Local backend has a simple process-wide 60 requests/minute limit. It is unauthenticated and intended for local testing. Internet deployment needs authentication/abuse controls, HTTPS, managed secrets, provider quotas/budget alerts, privacy review, monitoring that excludes content, and a release/security review. No deployment or remote push is included.
 
 ## Language support and roadmap
 
-| Capability | Milestone 1 status |
+| Capability | Milestone 2 status |
 | --- | --- |
 | Typed English ↔ Sinhala | Demo fixtures; Google adapter implemented, real quality validation required |
 | Informal Sinhala / Singlish | Unverified; collect consented real examples and review with fluent speakers |
-| Tamil | Next typed-language candidate; not enabled |
+| Tamil | Available in Live mode with English and Sinhala |
 | Screenshot OCR | Not implemented |
 | Live speech | Not implemented |
 

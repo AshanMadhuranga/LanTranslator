@@ -1,4 +1,5 @@
-export type TranslationInput = { text: string; source: 'en' | 'si'; target: 'en' | 'si' };
+export type Language = 'en' | 'si' | 'ta';
+export type TranslationInput = { text: string; source: Language; target: Language };
 export type Translate = (input: TranslationInput) => Promise<string>;
 export function googleTranslate(apiKey: string, fetcher: typeof fetch = fetch, timeout = 8000): Translate {
   return async input => {

@@ -1,5 +1,6 @@
 import { createServer, ServerResponse } from 'node:http';
-import type { Translate, TranslationInput } from './google.js';
+import type { Language, Translate, TranslationInput } from './google.js';
+const languages: readonly Language[] = ['en', 'si', 'ta'];
 function send(res: ServerResponse, status: number, value: object) {
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
   res.end(JSON.stringify(value));
@@ -27,8 +28,8 @@ export function createApp(translate: Translate) {
       try { input = JSON.parse(Buffer.concat(chunks).toString('utf8')); }
       catch { return send(res, 400, { error: 'Invalid JSON' }); }
       if (!input || typeof input.text !== 'string' || !input.text.trim() || input.text.length > 2000 ||
-        !((input.source === 'en' && input.target === 'si') || (input.source === 'si' && input.target === 'en'))) {
-        return send(res, 400, { error: 'Use 1–2,000 characters and English ↔ Sinhala.' });
+        !languages.includes(input.source) || !languages.includes(input.target) || input.source === input.target) {
+        return send(res, 400, { error: 'Use 1–2,000 characters and two different languages: English, Sinhala or Tamil.' });
       }
       try {
         const text = await translate({ text: input.text, source: input.source, target: input.target });

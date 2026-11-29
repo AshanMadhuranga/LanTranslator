@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createApp } from '../src/app.js';
 import { googleTranslate } from '../src/google.js';
+import { azureTranslate } from '../src/azure.js';
 import type { Translate } from '../src/google.js';
 async function withServer(provider: Translate, run: (url: string) => Promise<void>) {
   const server = createApp(provider);
@@ -12,6 +13,26 @@ async function withServer(provider: Translate, run: (url: string) => Promise<voi
   finally { await new Promise<void>((resolve, reject) => server.close(e => e ? reject(e) : resolve())); }
 }
 const post = (url: string, body: unknown) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+test('Azure preserves the live API contract in both directions', async () => {
+  const fake: typeof fetch = async (url, request) => {
+    const params = new URL(String(url)).searchParams;
+    const from = params.get('from');
+    const to = params.get('to');
+    assert.equal(params.get('api-version'), '3.0');
+    assert.equal(to, from === 'en' ? 'si' : 'en');
+    assert.equal(new Headers(request?.headers).get('Ocp-Apim-Subscription-Region'), 'eastus');
+    assert.equal(new Headers(request?.headers).get('Ocp-Apim-Subscription-Key'), 'test-key');
+    assert.deepEqual(JSON.parse(request?.body as string), [{ text: from === 'en' ? 'Hello' : 'ආයුබෝවන්' }]);
+    return Response.json([{ translations: [{ to, text: to === 'si' ? 'ආයුබෝවන්' : 'Hello' }] }]);
+  };
+  await withServer(azureTranslate('test-key', 'eastus', fake), async url => {
+    for (const input of [{ source: 'en', target: 'si', text: 'Hello' }, { source: 'si', target: 'en', text: 'ආයුබෝවන්' }]) {
+      const response = await post(url, input);
+      assert.equal(response.status, 200);
+      assert.deepEqual(await response.json(), { mode: 'live', text: input.target === 'si' ? 'ආයුබෝවන්' : 'Hello' });
+    }
+  });
+});
 test('both directions return live results and preserve text', async () => {
   await withServer(async input => input.text, async url => {
     for (const [source, target] of [['en', 'si'], ['si', 'en']]) {

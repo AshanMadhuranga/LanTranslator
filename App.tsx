@@ -1,4 +1,4 @@
-﻿import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
@@ -43,7 +43,7 @@ function Workflow() {
     <Text style={styles.eyebrow}>A LITTLE CLOSER, IN ANY LANGUAGE</Text>
     <Text style={styles.title}>LanTransate</Text><Text style={styles.subtitle}>Read their words. Find yours.</Text>
     <View style={styles.row}><Action secondary={mode !== 'demo'} label="Demo mode" onPress={() => { setMode('demo'); resetResults(); }} /><Action secondary={mode !== 'live'} label="Live mode" onPress={() => { setMode('live'); resetResults(); }} /></View>
-    <Text style={styles.hint}>{mode === 'demo' ? 'Offline samples only · No messages are sent to a server.' : 'Live · Text is sent to your backend and Google for translation.'}</Text>
+    <Text style={styles.hint}>{mode === 'demo' ? 'Offline samples only · No messages are sent to a server.' : 'Live · Your backend sends text to its configured translation provider.'}</Text>
     <View style={styles.card}>
       <Text style={styles.step}>01 / READ A MESSAGE</Text><Text style={styles.heading}>What did they say?</Text>
       <Action secondary label={`${names[source]} → ${names[target]} · Switch`} onPress={() => { setSource(target); resetResults(); }} />
@@ -51,7 +51,7 @@ function Workflow() {
       <TextInput accessibilityLabel="Incoming message" multiline textAlignVertical="top" style={styles.input} value={message} onChangeText={editMessage} placeholder="Paste or type their message…" placeholderTextColor="#65736F" />
       <Text style={styles.hint}>{message.length} / {MAX_TEXT} characters</Text>
       <View style={styles.row}><Action secondary label="Paste" onPress={paste} />{mode === 'demo' && <Action secondary label="Load sample pair" onPress={() => { editMessage(samples[0][source]); editDraft(samples[1][target]); }} />}</View>
-      <Action label={incoming.loading ? 'Translating…' : incoming.error ? 'Retry translation' : 'Translate message'} disabled={incoming.loading} onPress={() => incoming.run(provider, { text: message, source, target })} />
+      <Action label={incoming.loading ? 'Translating…' : incoming.error ? 'Retry translation' : 'Translate message'} disabled={incoming.loading} onPress={() => { void incoming.run(provider, { text: message, source, target }); }} />
       {incoming.loading && <ActivityIndicator accessibilityLabel="Translating incoming message" color="#146751" />}
       {!!incoming.error && <Text accessibilityRole="alert" style={styles.error}>{incoming.error}</Text>}
       {incoming.result && <View style={styles.result}><Text style={styles.step}>{incoming.result.mode.toUpperCase()} TRANSLATION · {names[target]}</Text><Text selectable style={styles.translation}>{incoming.result.text}</Text></View>}
@@ -61,16 +61,15 @@ function Workflow() {
       <Text style={styles.label}>{names[target]} → {names[source]}</Text>
       <TextInput accessibilityLabel="Your reply draft" multiline textAlignVertical="top" style={styles.input} value={draft} onChangeText={editDraft} placeholder={`Write a reply in ${names[target]}…`} placeholderTextColor="#65736F" />
       <Text style={styles.hint}>{draft.length} / {MAX_TEXT} characters</Text>
-      <Action label={reply.loading ? 'Translating…' : reply.error ? 'Retry reply translation' : 'Translate Reply'} disabled={reply.loading} onPress={() => reply.run(provider, { text: draft, source: target, target: source })} />
+      <Action label={reply.loading ? 'Translating…' : reply.error ? 'Retry reply translation' : 'Translate Reply'} disabled={reply.loading} onPress={() => { void reply.run(provider, { text: draft, source: target, target: source }); }} />
       {reply.loading && <ActivityIndicator accessibilityLabel="Translating reply" color="#146751" />}
       {!!reply.error && <Text accessibilityRole="alert" style={styles.error}>{reply.error}</Text>}
       {reply.result && <View style={styles.result}><Text style={styles.step}>{reply.result.mode.toUpperCase()} REPLY · {names[source]}</Text><Text selectable style={styles.translation}>{reply.result.text}</Text></View>}
       <Action secondary label="Copy Reply" disabled={!reply.result} onPress={copy} />
       <Text style={styles.hint}>Review the translation, then copy and send it in your original chat app.</Text>
     </View>
-    {!!notice && <Text accessibilityLiveRegion="polite" style={styles.notice}>{notice}</Text>}
     <Text style={styles.footer}>Messages stay in this session. Copied replies remain in your system clipboard. Translation can miss tone—review before sending.</Text>
-  </ScrollView></KeyboardAvoidingView></SafeAreaView>;
+  </ScrollView>{!!notice && <View style={styles.toast}><Text accessibilityLiveRegion="polite" style={styles.notice}>{notice}</Text></View>}</KeyboardAvoidingView></SafeAreaView>;
 }
 export default function App() { return <SafeAreaProvider><Workflow /></SafeAreaProvider>; }
 const styles = StyleSheet.create({
@@ -80,5 +79,5 @@ const styles = StyleSheet.create({
   step: { color: '#426558', fontSize: 11, fontWeight: '700', letterSpacing: 1 }, heading: { fontSize: 24, fontWeight: '700', color: '#163E32' }, label: { fontSize: 15, fontWeight: '600', color: '#254B3D' },
   input: { minHeight: 120, borderWidth: 1, borderColor: '#9AAFA1', borderRadius: 12, padding: 14, fontSize: 18, lineHeight: 29, color: '#163E32', backgroundColor: '#FAFCF9' }, hint: { color: '#53645D', fontSize: 13, lineHeight: 20 },
   button: { backgroundColor: '#146751', paddingVertical: 14, paddingHorizontal: 18, borderRadius: 12, minHeight: 48, justifyContent: 'center' }, secondary: { backgroundColor: '#E8F0E9' }, buttonText: { color: '#FFFFFF', fontWeight: '700', fontSize: 15, textAlign: 'center' }, secondaryText: { color: '#164C3B' }, dim: { opacity: 0.45 },
-  result: { backgroundColor: '#EFF6EA', padding: 16, borderRadius: 12, gap: 10 }, translation: { fontSize: 19, lineHeight: 31, color: '#163E32' }, error: { color: '#A02A21', fontSize: 14, lineHeight: 22 }, notice: { color: '#146751', fontWeight: '600', lineHeight: 23 }, footer: { color: '#53645D', fontSize: 12, lineHeight: 19 },
+  result: { backgroundColor: '#EFF6EA', padding: 16, borderRadius: 12, gap: 10 }, translation: { fontSize: 19, lineHeight: 31, color: '#163E32' }, error: { color: '#A02A21', fontSize: 14, lineHeight: 22 }, toast: { padding: 14, backgroundColor: '#E8F0E9', borderTopWidth: 1, borderColor: '#9AAFA1' }, notice: { color: '#146751', fontWeight: '600', lineHeight: 23 }, footer: { color: '#53645D', fontSize: 12, lineHeight: 19 },
 });

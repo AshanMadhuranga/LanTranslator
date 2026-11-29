@@ -37,6 +37,9 @@ yarn-error.*
 !.env.example
 backend/dist/
 coverage/
+backend/local/.venv/
+backend/local/models/
+__pycache__/
 
 # typescript
 *.tsbuildinfo
